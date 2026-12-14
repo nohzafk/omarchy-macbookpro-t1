@@ -149,3 +149,13 @@ sudo insmod apple-ib-tb.ko
 Working means the Touch Bar lights up with Esc and function keys. A hang means the module is
 wedged in `D` state; the system stays usable over SSH but shutdown will hang, so plan on a
 power-button hold.
+
+## Kernel 7.3.6
+
+Kernel 7.3 removed `struct acpi_driver` and `module_acpi_driver()`. The driver was converted to a
+`platform_driver` matching `APP7777` via `acpi_match_table`, with probe/remove taking the
+`platform_device` and suspend/resume using `dev_get_drvdata()`. This is the fix from
+[saqibmahmood/macbookpro13-3-arch-linux-fixes PR #3](https://github.com/saqibmahmood/macbookpro13-3-arch-linux-fixes/pull/3).
+
+The patched `apple-ibridge.c` in this directory already includes that conversion and builds
+cleanly on 7.3.6-17-omarchy.
