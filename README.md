@@ -4,7 +4,8 @@ Getting **Omarchy** — and Linux generally — working properly on a MacBook Pr
 **T1** chip, including the parts everyone says are impossible.
 
 Verified on a **MacBookPro14,2** (13-inch 2017, Touch Bar), kernel **7.1.8-arch1-3**, gcc
-16.2.1. Also verified on a **MacBookPro13,3** (13-inch 2016, Touch Bar), kernel
+16.2.1. Also verified on a **MacBookPro13,3** (15-inch 2016, Touch Bar — Apple's model
+identifier for the 15" 2016, despite the "13" in the name), kernel
 **7.3.6-17-omarchy**, with the kernel-7.3 `platform_driver` conversion applied. Should apply
 to any T1 machine: `MacBookPro13,1/13,2/13,3` and `MacBookPro14,1/14,2/14,3`.
 

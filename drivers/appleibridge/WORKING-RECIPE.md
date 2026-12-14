@@ -1,7 +1,8 @@
 # Touch Bar on a T1 MacBookPro14,2 — the working sequence
 
 Verified on **Omarchy**, kernel **7.1.8-arch1-3**, gcc 16.2.1, 2026-08-18. Also verified
-working on a **MacBookPro13,3 (13" 2016 Touch Bar)** under Omarchy **7.3.6-17-omarchy** with
+working on a **MacBookPro13,3 (15" 2016 Touch Bar — Apple's model identifier for the
+15" 2016, despite the "13" in the name)** under Omarchy **7.3.6-17-omarchy** with
 the kernel-7.3 `platform_driver` conversion applied (see the appleibridge README).
 
 No published report of the Touch Bar working on a T1 Mac under Omarchy exists. The reports
