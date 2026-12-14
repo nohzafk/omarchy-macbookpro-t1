@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Report the hardware state of a MacBookPro14,2 running Omarchy.
+# Report the hardware state of a T1 MacBook Pro (13,3 / 14,2 etc.) running Omarchy.
 # Read-only: it changes nothing. Run it after the install and after each fix.
 #
 # Optional: lm_sensors (sensors), iw, wpctl. Missing tools are reported as SKIP, never as
@@ -95,6 +95,9 @@ fi
 [[ -f /etc/modprobe.d/apple-ibridge.conf ]] \
   && ok "usbhid quirk present" \
   || warn "usbhid quirk missing (/etc/modprobe.d/apple-ibridge.conf)"
+grep -q '^blacklist apple_ibridge' /etc/modprobe.d/apple-ibridge.conf 2>/dev/null \
+  && ok "autoload blacklist present" \
+  || warn "autoload blacklist missing (add 'blacklist apple_ibridge' to /etc/modprobe.d/apple-ibridge.conf)"
 
 echo
 echo "== webcam =="

@@ -115,6 +115,12 @@ even on unpatched code. Keyboard mode is also the useful one: Esc and F1-F12.
 
 ## Build
 
+Easiest is the installer, which does the build plus the two setup files the boot path needs
+(modprobe config and service). See the repo root `README.md` and `scripts/install-touchbar.sh`.
+
+Manual build (the driver source only — the installer also writes the modprobe config and
+installs/enables the service):
+
 ```bash
 sudo pacman -S --needed linux-headers dkms
 sudo mkdir -p /usr/src/appleibridge-0.1
@@ -128,15 +134,46 @@ sudo dkms install -m appleibridge -v 0.1
 Verified building on **7.1.8-arch1-3** with **gcc 16.2.1**, and on **7.3.6-17-omarchy**
 with the kernel-7.3 `platform_driver` conversion applied (see below).
 
+## Setup files the build does not create (needed for boot)
+
+The build only produces the kernel modules. Two config files make it work reliably at boot,
+and neither is created by `dkms`:
+
+```bash
+# 1. modprobe options + autoload blacklist (model-agnostic file name).
+#    tb_mode_param=keyboard selects the USB config the device already boots in, so the
+#    mode switch takes its early return and never re-binds interfaces synchronously
+#    (which self-deadlocks on the mutex). The usbhid quirk 0x0004 = HID_QUIRK_NO_INIT_REPORTS
+#    stops usbhid init-reporting the iBridge HID interfaces first. The blacklist stops udev
+#    from autoloading these before the service; the service insmods them (insmod ignores it).
+sudo tee /etc/modprobe.d/apple-ibridge.conf >/dev/null <<'EOF'
+options apple_ibridge tb_mode_param=keyboard
+options usbhid quirks=0x05ac:0x8600:0x0004
+blacklist apple_ibridge
+blacklist apple_ib_tb
+blacklist apple_ib_als
+EOF
+```
+
+```bash
+# 2. the late oneshot that unpacks the DKMS modules and takes interface .0002 back
+sudo install -m 755 ../systemd/touchbar-enable.sh /usr/local/sbin/
+sudo install -m 644 ../systemd/touchbar.service   /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now touchbar.service
+journalctl -u touchbar.service -n 20
+```
+
+`scripts/install-touchbar.sh` does steps 1 and 2 (and the build) for you.
+
 ## Load it safely
 
 **Never put these in `/etc/modules-load.d/` while testing.** If a module wedges at boot it
 hangs `sysinit.target`, the login screen never appears, and the only way out is a forced
 power-off. Load by hand so a failure costs one reboot instead of your boot.
 
-The blacklist in `/etc/limine-entry-tool.d/macbookpro14-2.conf` stops `modprobe` from
-loading them at all, which is deliberate. To test without removing it, use `insmod` on the
-decompressed modules — `insmod` ignores modprobe's blacklist.
+`/etc/modprobe.d/apple-ibridge.conf` blacklists the three modules so `modprobe`/udev can't
+autoload them early; the service loads them with `insmod`, which ignores that blacklist
+on purpose. To test by hand, use `insmod` on the decompressed modules:
 
 Order matters: `apple_ibridge` first, it is the coordinator.
 

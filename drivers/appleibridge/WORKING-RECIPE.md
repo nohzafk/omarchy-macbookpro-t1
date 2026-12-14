@@ -122,10 +122,34 @@ Use `printf '%s' '-1'`, not `printf -1` — the latter parses `-1` as an option.
 
 ## Persistence — solved
 
-`systemd/touchbar-enable.sh` plus `systemd/touchbar.service` in this repo. Install with:
+`scripts/install-touchbar.sh` does the whole thing (build + modprobe config + service) and is
+idempotent. The pieces it manages, in this repo:
+
+- `systemd/touchbar-enable.sh` plus `systemd/touchbar.service` — the late oneshot.
+- `/etc/modprobe.d/apple-ibridge.conf` — options (`tb_mode_param=keyboard`, the usbhid quirk)
+  plus a `blacklist` for the three modules so udev can't autoload them early.
+
+Install with:
 
 ```bash
-sudo install -m 755 systemd/touchbar-enable.sh /usr/local/sbin/touchbar-enable.sh
+sudo ./scripts/install-touchbar.sh          # build + modprobe config + service, then start it
+sudo ./scripts/install-touchbar.sh --check  # read-only report, change nothing
+```
+
+Or by hand (same result):
+
+```bash
+# modprobe options + blacklist (model-agnostic)
+sudo tee /etc/modprobe.d/apple-ibridge.conf >/dev/null <<'EOF'
+options apple_ibridge tb_mode_param=keyboard
+options usbhid quirks=0x05ac:0x8600:0x0004
+blacklist apple_ibridge
+blacklist apple_ib_tb
+blacklist apple_ib_als
+EOF
+
+# the late oneshot
+sudo install -m 755 systemd/touchbar-enable.sh /usr/local/sbin/
 sudo install -m 644 systemd/touchbar.service   /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now touchbar.service
 journalctl -u touchbar.service -n 20
@@ -141,9 +165,9 @@ Three design choices, each for a reason paid for the hard way:
 appears, and the only recovery is a forced power-off. Running late means a failure costs a
 dark Touch Bar and nothing else. The strip comes up a few seconds after login.
 
-**`insmod`, not `modprobe`.** The kernel cmdline still blacklists these modules, so nothing
-can pull them in early by accident. `insmod` ignores the blacklist, which keeps that guard
-in place while letting the service load them deliberately.
+**`insmod`, not `modprobe`.** `/etc/modprobe.d/apple-ibridge.conf` blacklists the three
+modules so nothing pulls them in early by accident. `insmod` ignores the blacklist, which
+keeps that guard in place while letting the service load them deliberately.
 
 **Idempotent.** It checks what is already loaded and who owns `.0002` before changing
 anything, so re-running against a working system is a no-op. Verified.
