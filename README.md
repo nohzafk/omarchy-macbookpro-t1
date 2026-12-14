@@ -4,8 +4,10 @@ Getting **Omarchy** — and Linux generally — working properly on a MacBook Pr
 **T1** chip, including the parts everyone says are impossible.
 
 Verified on a **MacBookPro14,2** (13-inch 2017, Touch Bar), kernel **7.1.8-arch1-3**, gcc
-16.2.1. Should apply to any T1 machine: `MacBookPro13,1/13,2/13,3` and
-`MacBookPro14,1/14,2/14,3`.
+16.2.1. Also verified on a **MacBookPro13,3** (15-inch 2016, Touch Bar — Apple's model
+identifier for the 15" 2016, despite the "13" in the name), kernel
+**7.3.6-17-omarchy**, with the kernel-7.3 `platform_driver` conversion applied. Should apply
+to any T1 machine: `MacBookPro13,1/13,2/13,3` and `MacBookPro14,1/14,2/14,3`.
 
 ## Results
 
@@ -400,6 +402,17 @@ printf '%s' "$DEV" | sudo tee /sys/bus/hid/drivers/apple-ibridge-hid/bind >/dev/
 
 ### Install
 
+Easiest is the installer (builds the driver, writes the modprobe config, installs and enables
+the service, and brings it up). It's idempotent:
+
+```bash
+sudo ./scripts/install-touchbar.sh           # install + enable + start now
+sudo ./scripts/install-touchbar.sh --check   # read-only: report present/missing, change nothing
+```
+
+Manual equivalent (same result) — note the modprobe config step, which the build alone does
+**not** create and the boot path needs:
+
 ```bash
 sudo pacman -S --needed linux-headers dkms
 sudo mkdir -p /usr/src/appleibridge-0.1
@@ -408,13 +421,25 @@ sudo dkms add -m appleibridge -v 0.1
 sudo dkms build -m appleibridge -v 0.1
 sudo dkms install -m appleibridge -v 0.1
 
+# modprobe options + autoload blacklist (model-agnostic). tb_mode_param=keyboard avoids the
+# mode-switch self-deadlock; the usbhid quirk 0x0004 stops usbhid claiming the HID interfaces;
+# the blacklist stops early autoload (the service insmods, which ignores it).
+sudo tee /etc/modprobe.d/apple-ibridge.conf >/dev/null <<'EOF'
+options apple_ibridge tb_mode_param=keyboard
+options usbhid quirks=0x05ac:0x8600:0x0004
+blacklist apple_ibridge
+blacklist apple_ib_tb
+blacklist apple_ib_als
+EOF
+
 sudo install -m 755 systemd/touchbar-enable.sh /usr/local/sbin/
 sudo install -m 644 systemd/touchbar.service   /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now touchbar.service
 journalctl -u touchbar.service -n 20
 ```
 
-Expect `SUCCESS: fnmode=0 idle=-1 dim=-1`.
+Expect `SUCCESS: fnmode=0 idle=-1 dim=-1`. Then confirm with
+`sudo bash scripts/omarchy-verify-hardware.sh`.
 
 The service runs **after `multi-user.target`** on purpose. Loading these modules from
 `/etc/modules-load.d/` hangs `sysinit.target` when anything wedges, and the only recovery is a
