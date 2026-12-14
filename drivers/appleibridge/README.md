@@ -125,7 +125,8 @@ sudo dkms build   -m appleibridge -v 0.1
 sudo dkms install -m appleibridge -v 0.1
 ```
 
-Verified building on **7.1.8-arch1-3** with **gcc 16.2.1**.
+Verified building on **7.1.8-arch1-3** with **gcc 16.2.1**, and on **7.3.6-17-omarchy**
+with the kernel-7.3 `platform_driver` conversion applied (see below).
 
 ## Load it safely
 
