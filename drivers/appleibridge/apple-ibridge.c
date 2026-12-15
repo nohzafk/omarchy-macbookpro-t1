@@ -47,6 +47,7 @@
 #include <linux/hid.h>
 #include <linux/list.h>
 #include <linux/mfd/core.h>
+#include <linux/platform_device.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/rculist.h>
@@ -953,12 +954,13 @@ static const struct hid_driver appleib_hid_driver = {
 #endif
 };
 
-static struct appleib_device *appleib_alloc_device(struct acpi_device *acpi_dev)
+static struct appleib_device *appleib_alloc_device(struct device *dev,
+						    struct acpi_device *acpi_dev)
 {
 	struct appleib_device *ib_dev;
 	acpi_status sts;
 
-	ib_dev = devm_kzalloc(&acpi_dev->dev, sizeof(*ib_dev), GFP_KERNEL);
+	ib_dev = devm_kzalloc(dev, sizeof(*ib_dev), GFP_KERNEL);
 	if (!ib_dev)
 		return ERR_PTR(-ENOMEM);
 
@@ -987,7 +989,12 @@ static struct appleib_device *appleib_alloc_device(struct acpi_device *acpi_dev)
 	return ib_dev;
 }
 
-static int appleib_probe(struct acpi_device *acpi)
+/*
+ * dev is the device this driver is bound to: the ACPI device itself on kernels
+ * before 7.3, the platform device the ACPI core creates for APP7777 from 7.3 on
+ * (Linux 7.3 removed struct acpi_driver).
+ */
+static int appleib_probe_common(struct device *dev, struct acpi_device *acpi)
 {
 	struct appleib_device *ib_dev;
 	int i;
@@ -999,7 +1006,7 @@ static int appleib_probe(struct acpi_device *acpi)
                dev_info(&acpi->dev, "MBP14,3 TB coordinator: tb_mode=%s prefer_apple_ib=%d\n", tb_mode_param ? tb_mode_param : "auto", prefer_apple_ib);
         #endif
 
-	ib_dev = appleib_alloc_device(acpi);
+	ib_dev = appleib_alloc_device(dev, acpi);
 	if (IS_ERR_OR_NULL(ib_dev))
 		return PTR_ERR(ib_dev);
 
@@ -1014,7 +1021,7 @@ static int appleib_probe(struct acpi_device *acpi)
 		ib_dev->subdevs[i].pdata_size = sizeof(ib_dev->dev_data);
 	}
 
-	ret = devm_mfd_add_devices(&acpi->dev, PLATFORM_DEVID_NONE,
+	ret = devm_mfd_add_devices(dev, PLATFORM_DEVID_NONE,
 				   ib_dev->subdevs, ARRAY_SIZE(ib_dev->subdevs),
 				   NULL, 0, NULL);
 	if (ret) {
@@ -1040,17 +1047,24 @@ static int appleib_probe(struct acpi_device *acpi)
 	}
 
 	acpi->driver_data = ib_dev;
+	dev_set_drvdata(dev, ib_dev);
 
 	return 0;
 }
 
-static void appleib_remove(struct acpi_device *acpi)
+static void appleib_remove_common(struct appleib_device *ib_dev)
 {
-	struct appleib_device *ib_dev = acpi_driver_data(acpi);
-
 	hid_unregister_driver(&ib_dev->ib_driver);
+}
 
-	return;
+/* driver data for the PM callbacks, which get the bound device */
+static struct appleib_device *appleib_pm_ib_dev(struct device *dev)
+{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+	return dev_get_drvdata(dev);
+#else
+	return acpi_driver_data(to_acpi_device(dev));
+#endif
 }
 
 static int appleib_suspend(struct device *dev)
@@ -1058,7 +1072,7 @@ static int appleib_suspend(struct device *dev)
 	struct appleib_device *ib_dev;
 	int rc;
 
-	ib_dev = acpi_driver_data(to_acpi_device(dev));
+	ib_dev = appleib_pm_ib_dev(dev);
 
 	rc = acpi_execute_simple_method(ib_dev->asoc_socw, NULL, 0);
 	if (ACPI_FAILURE(rc))
@@ -1073,7 +1087,7 @@ static int appleib_resume(struct device *dev)
 	struct appleib_device *ib_dev;
 	int rc;
 
-	ib_dev = acpi_driver_data(to_acpi_device(dev));
+	ib_dev = appleib_pm_ib_dev(dev);
 
 	rc = acpi_execute_simple_method(ib_dev->asoc_socw, NULL, 1);
 	if (ACPI_FAILURE(rc))
@@ -1096,6 +1110,43 @@ static const struct acpi_device_id appleib_acpi_match[] = {
 
 MODULE_DEVICE_TABLE(acpi, appleib_acpi_match);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+static int appleib_probe(struct platform_device *pdev)
+{
+	struct acpi_device *acpi = ACPI_COMPANION(&pdev->dev);
+
+	if (!acpi)
+		return -ENODEV;
+	return appleib_probe_common(&pdev->dev, acpi);
+}
+
+static void appleib_remove(struct platform_device *pdev)
+{
+	appleib_remove_common(platform_get_drvdata(pdev));
+}
+
+static struct platform_driver appleib_driver = {
+	.probe		= appleib_probe,
+	.remove		= appleib_remove,
+	.driver		= {
+		.name			= "apple-ibridge",
+		.acpi_match_table	= appleib_acpi_match,
+		.pm			= &appleib_pm,
+	},
+};
+
+module_platform_driver(appleib_driver);
+#else
+static int appleib_probe(struct acpi_device *acpi)
+{
+	return appleib_probe_common(&acpi->dev, acpi);
+}
+
+static void appleib_remove(struct acpi_device *acpi)
+{
+	appleib_remove_common(acpi_driver_data(acpi));
+}
+
 static struct acpi_driver appleib_driver = {
 	.name		= "apple-ibridge",
 	.class		= "topcase", /* ? */
@@ -1110,6 +1161,7 @@ static struct acpi_driver appleib_driver = {
 };
 
 module_acpi_driver(appleib_driver)
+#endif
 
 MODULE_AUTHOR("Ronald Tschalär");
 MODULE_DESCRIPTION("Apple iBridge driver");
