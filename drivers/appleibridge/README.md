@@ -133,7 +133,8 @@ Verified building on **7.1.8-arch1-3** with **gcc 16.2.1**.
 hangs `sysinit.target`, the login screen never appears, and the only way out is a forced
 power-off. Load by hand so a failure costs one reboot instead of your boot.
 
-The blacklist in `/etc/limine-entry-tool.d/macbookpro14-2.conf` stops `modprobe` from
+The blacklist (`/etc/modprobe.d/appleibridge-blacklist.conf`, as in the top-level README,
+or a kernel-cmdline blacklist such as `/etc/limine-entry-tool.d/macbookpro14-2.conf`) stops `modprobe` from
 loading them at all, which is deliberate. To test without removing it, use `insmod` on the
 decompressed modules — `insmod` ignores modprobe's blacklist.
 

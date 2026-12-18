@@ -402,6 +402,11 @@ printf '%s' "$DEV" | sudo tee /sys/bus/hid/drivers/apple-ibridge-hid/bind >/dev/
 
 ```bash
 sudo pacman -S --needed linux-headers dkms
+
+# Stop udev from autoloading the modules early at boot (see below)
+printf 'blacklist apple_ibridge\nblacklist apple_ib_tb\nblacklist apple_ib_als\n' |
+  sudo tee /etc/modprobe.d/appleibridge-blacklist.conf
+
 sudo mkdir -p /usr/src/appleibridge-0.1
 sudo cp drivers/appleibridge/{*.c,*.h,Makefile,dkms.conf} /usr/src/appleibridge-0.1/
 sudo dkms add -m appleibridge -v 0.1
@@ -415,6 +420,13 @@ journalctl -u touchbar.service -n 20
 ```
 
 Expect `SUCCESS: fnmode=0 idle=-1 dim=-1`.
+
+**Do not skip the blacklist.** Once `dkms install` has run, udev matches the driver's
+`acpi*:APP7777:*` alias at the next boot and loads `apple_ibridge` early, in its default
+`auto` mode rather than `keyboard`, which is exactly the early load this service exists to
+avoid. A modprobe blacklist only stops alias autoloading; the service uses `insmod`, which
+ignores it. A kernel-cmdline blacklist works too, but `/etc/modprobe.d/` needs no bootloader
+change.
 
 The service runs **after `multi-user.target`** on purpose. Loading these modules from
 `/etc/modules-load.d/` hangs `sysinit.target` when anything wedges, and the only recovery is a
