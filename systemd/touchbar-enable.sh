@@ -11,7 +11,8 @@
 #   /etc/modules-load.d/ hangs sysinit.target if anything wedges, and the only recovery is a
 #   forced power-off. Late and slow beats early and fatal.
 #
-#   insmod, not modprobe: the kernel cmdline blacklists these modules so nothing can pull
+#   insmod, not modprobe: the modules are blacklisted (/etc/modprobe.d/, or the kernel
+#   cmdline) so nothing can pull
 #   them in early by accident. insmod ignores the blacklist, which keeps that guard intact
 #   while still letting this script load them deliberately.
 set -uo pipefail

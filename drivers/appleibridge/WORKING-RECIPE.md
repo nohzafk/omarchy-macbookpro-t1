@@ -139,7 +139,7 @@ Three design choices, each for a reason paid for the hard way:
 appears, and the only recovery is a forced power-off. Running late means a failure costs a
 dark Touch Bar and nothing else. The strip comes up a few seconds after login.
 
-**`insmod`, not `modprobe`.** The kernel cmdline still blacklists these modules, so nothing
+**`insmod`, not `modprobe`.** The modules are blacklisted (`/etc/modprobe.d/`, see the top-level README, or the kernel cmdline), so nothing
 can pull them in early by accident. `insmod` ignores the blacklist, which keeps that guard
 in place while letting the service load them deliberately.
 
